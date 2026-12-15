@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Syntax check and run unit tests
+        run: |
+          node --check src/bootstrap.js
+          node --test test/bootstrap.test.mjs
+
+      - name: Build XPI package
+        run: node build.mjs
+
+      - name: Verify XPI archive
+        run: |
+          python3 - <<'EOF'
+          import json, zipfile
+          with zipfile.ZipFile("dist/zotero-reader-forward.xpi") as z:
+              assert z.testzip() is None, "Corrupt CRC in XPI"
+              assert set(z.namelist()) == {"manifest.json", "bootstrap.js", "icon.svg"}
+              m = json.loads(z.read("manifest.json"))
+              print("Verified XPI:", m["name"], m["version"])
+          EOF
+
+      - name: Upload XPI build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: zotero-reader-forward-xpi
+          path: dist/zotero-reader-forward.xpi
+          retention-days: 14

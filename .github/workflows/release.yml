@@ -1,27 +1,20 @@
-name: CI & Release
+name: Release
 
 on:
   push:
-    branches:
-      - "**"
     tags:
       - "v*"
-  pull_request:
-    branches:
-      - main
-  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      version: ${{ steps.manifest.outputs.version }}
-      tag: ${{ steps.manifest.outputs.tag }}
 
     steps:
       - name: Checkout repository
@@ -32,20 +25,18 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Read and validate manifest version
+      - name: Validate tag matches manifest version
         id: manifest
         shell: bash
         run: |
           VERSION=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("src/manifest.json", "utf8")).version)')
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG_VERSION="${GITHUB_REF_NAME#v}"
-            if [[ "${TAG_VERSION}" != "${VERSION}" ]]; then
-              echo "::error::Tag ${GITHUB_REF_NAME} does not match src/manifest.json version (${VERSION})"
-              exit 1
-            fi
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "${TAG_VERSION}" != "${VERSION}" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match src/manifest.json version (${VERSION})"
+            exit 1
           fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Syntax check and run unit tests
         run: |
@@ -55,45 +46,10 @@ jobs:
       - name: Build XPI package
         run: node build.mjs
 
-      - name: Verify XPI archive
-        run: |
-          python3 -c '
-          import json, zipfile
-          with zipfile.ZipFile("dist/zotero-reader-forward.xpi") as z:
-              assert z.testzip() is None, "Corrupt CRC in XPI"
-              assert set(z.namelist()) == {"manifest.json", "bootstrap.js", "icon.svg"}
-              m = json.loads(z.read("manifest.json"))
-              print("Verified XPI:", m["name"], m["version"])
-          '
-
-      - name: Upload XPI build artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: zotero-reader-forward-xpi
-          path: dist/zotero-reader-forward.xpi
-          retention-days: 14
-
-  release:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: release-${{ github.repository }}
-      cancel-in-progress: false
-
-    steps:
-      - name: Download XPI build artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: zotero-reader-forward-xpi
-          path: dist
-
-      - name: Generate updates.json
+      - name: Verify XPI archive and generate updates.json
         env:
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ steps.manifest.outputs.tag }}
         run: |
           python3 - <<'EOF'
           import hashlib, json, os, zipfile
@@ -106,6 +62,8 @@ jobs:
               sha256 = hashlib.sha256(f.read()).hexdigest()
 
           with zipfile.ZipFile(xpi_path) as z:
+              assert z.testzip() is None, "Corrupt CRC in XPI"
+              assert set(z.namelist()) == {"manifest.json", "bootstrap.js", "icon.svg"}
               manifest = json.loads(z.read("manifest.json"))
 
           zotero = manifest["applications"]["zotero"]
@@ -132,13 +90,15 @@ jobs:
           with open("dist/updates.json", "w", encoding="utf-8") as f:
               json.dump(updates, f, indent=2)
               f.write("\n")
+
+          print("Verified XPI and generated updates.json for", manifest["version"])
           EOF
 
-      - name: Create GitHub Release if new version
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ steps.manifest.outputs.tag }}
         run: |
           if STATUS=$(gh release view "$TAG" 2>&1); then
             echo "Release $TAG already exists; skipping release creation."
