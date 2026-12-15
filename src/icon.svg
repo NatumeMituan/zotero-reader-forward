@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+  <rect x="2" y="2" width="44" height="44" rx="10" fill="#2B5B84"/>
+  <g transform="translate(14 14) scale(1.1)">
+    <path
+      fill="#FFFFFF"
+      fill-rule="evenodd"
+      clip-rule="evenodd"
+      d="m1.616 6.5 5.5-5.5.884.884-3.991 3.991H12a6.125 6.125 0 0 1 0 12.25h-2v-1.25h2a4.875 4.875 0 1 0 0-9.75H4.009L8 11.116 7.116 12z"
+      transform="translate(20 0) scale(-1 1)"
+    />
+  </g>
+</svg>
