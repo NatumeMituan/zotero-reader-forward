@@ -1,0 +1,77 @@
+name: Release XPI
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Read manifest version
+        id: manifest
+        shell: bash
+        run: |
+          VERSION=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("src/manifest.json", "utf8")).version)')
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_VERSION="${GITHUB_REF_NAME#v}"
+            if [[ "${TAG_VERSION}" != "${VERSION}" ]]; then
+              echo "::error::Tag ${GITHUB_REF_NAME} does not match src/manifest.json version (${VERSION})"
+              exit 1
+            fi
+          fi
+
+      - name: Syntax check and run unit tests
+        run: |
+          node --check src/bootstrap.js
+          node --test test/bootstrap.test.mjs
+
+      - name: Build XPI package
+        run: node build.mjs
+
+      - name: Verify XPI archive
+        run: |
+          python3 -c '
+          import json, zipfile
+          with zipfile.ZipFile("dist/zotero-reader-forward.xpi") as z:
+              assert z.testzip() is None, "Corrupt CRC in XPI"
+              assert set(z.namelist()) == {"manifest.json", "bootstrap.js", "icon.svg"}
+              m = json.loads(z.read("manifest.json"))
+              print("Verified XPI:", m["name"], m["version"])
+          '
+
+      - name: Create GitHub Release if tag does not exist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.manifest.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; skipping release creation."
+          else
+            gh release create "$TAG" dist/zotero-reader-forward.xpi \
+              --target "$GITHUB_SHA" \
+              --title "$TAG" \
+              --generate-notes
+          fi

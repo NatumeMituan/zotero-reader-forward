@@ -11,10 +11,11 @@ Adds a **Forward** navigation button (`#navigateForward`) immediately next to th
 
 ## Installation
 
-1. Open Zotero.
-2. Go to **Tools → Plugins**.
-3. Click the **gear icon** in the top-right corner and select **Install Plugin From File...**.
-4. Select `dist/zotero-reader-forward.xpi`.
+1. Download `zotero-reader-forward.xpi` from the [GitHub Releases](https://github.com/NatumeMituan/zotero-reader-forward/releases) page (or build it locally with `node build.mjs`).
+2. Open Zotero.
+3. Go to **Tools → Plugins**.
+4. Click the **gear icon** in the top-right corner and select **Install Plugin From File...**.
+5. Select `zotero-reader-forward.xpi`.
 
 ## Development
 
@@ -26,3 +27,9 @@ Adds a **Forward** navigation button (`#navigateForward`) immediately next to th
   ```bash
   node build.mjs
   ```
+
+## Releasing a New Version
+
+1. Bump `"version"` in `src/manifest.json` (the single source of truth).
+2. Commit and push to `main` (or push a matching `vX.Y.Z` tag).
+3. GitHub Actions runs the tests, builds `dist/zotero-reader-forward.xpi`, and automatically publishes a GitHub Release `vX.Y.Z` with `zotero-reader-forward.xpi` attached.
