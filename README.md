@@ -32,4 +32,4 @@ Adds a **Forward** navigation button (`#navigateForward`) immediately next to th
 
 1. Bump `"version"` in `src/manifest.json` (the single source of truth).
 2. Commit and push to `main` (or push a matching `vX.Y.Z` tag).
-3. GitHub Actions runs the tests, builds `dist/zotero-reader-forward.xpi`, and automatically publishes a GitHub Release `vX.Y.Z` with `zotero-reader-forward.xpi` attached.
+3. GitHub Actions runs tests and builds `dist/zotero-reader-forward.xpi` on every branch push and pull request (uploading it as a build artifact), and automatically publishes a GitHub Release `vX.Y.Z` with `zotero-reader-forward.xpi` attached when `main` or a `v*` tag introduces a new version.
