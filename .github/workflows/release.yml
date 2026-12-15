@@ -93,13 +93,17 @@ jobs:
       - name: Create GitHub Release if new version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.build.outputs.tag }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if STATUS=$(gh release view "$TAG" 2>&1); then
             echo "Release $TAG already exists; skipping release creation."
-          else
+          elif [[ "$STATUS" == *"release not found"* ]]; then
             gh release create "$TAG" dist/zotero-reader-forward.xpi \
               --target "$GITHUB_SHA" \
               --title "$TAG" \
               --generate-notes
+          else
+            echo "::error::$STATUS"
+            exit 1
           fi
