@@ -1,0 +1,34 @@
+name: Build and Verify XPI
+description: Sets up Node.js, runs syntax checks and unit tests, builds dist/zotero-reader-forward.xpi, and verifies the archive.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: "22"
+
+    - name: Syntax check and run unit tests
+      shell: bash
+      run: |
+        node --check src/bootstrap.js
+        node --check build.mjs
+        node --check scripts/generate-updates.mjs
+        node --test
+
+    - name: Build XPI package
+      shell: bash
+      run: node build.mjs
+
+    - name: Verify XPI archive
+      shell: bash
+      run: |
+        python3 - <<'EOF'
+        import json, zipfile
+        with zipfile.ZipFile("dist/zotero-reader-forward.xpi") as z:
+            assert z.testzip() is None, "Corrupt CRC in XPI"
+            assert set(z.namelist()) == {"manifest.json", "bootstrap.js", "icon.svg"}
+            m = json.loads(z.read("manifest.json"))
+            print("Verified XPI:", m["name"], m["version"])
+        EOF

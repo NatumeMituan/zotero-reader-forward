@@ -3,46 +3,30 @@ name: CI
 on:
   push:
     branches:
-      - "**"
-  pull_request:
-    branches:
       - main
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          persist-credentials: false
 
-      - name: Syntax check and run unit tests
-        run: |
-          node --check src/bootstrap.js
-          node --test test/bootstrap.test.mjs
-
-      - name: Build XPI package
-        run: node build.mjs
-
-      - name: Verify XPI archive
-        run: |
-          python3 - <<'EOF'
-          import json, zipfile
-          with zipfile.ZipFile("dist/zotero-reader-forward.xpi") as z:
-              assert z.testzip() is None, "Corrupt CRC in XPI"
-              assert set(z.namelist()) == {"manifest.json", "bootstrap.js", "icon.svg"}
-              m = json.loads(z.read("manifest.json"))
-              print("Verified XPI:", m["name"], m["version"])
-          EOF
+      - name: Build and verify XPI
+        uses: ./.github/actions/build-xpi
 
       - name: Upload XPI build artifact
         uses: actions/upload-artifact@v7

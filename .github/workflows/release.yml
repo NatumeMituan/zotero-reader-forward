@@ -15,90 +15,28 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          persist-credentials: false
 
-      - name: Validate tag matches manifest version
-        id: manifest
-        shell: bash
-        run: |
-          VERSION=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("src/manifest.json", "utf8")).version)')
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          if [[ "${TAG_VERSION}" != "${VERSION}" ]]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match src/manifest.json version (${VERSION})"
-            exit 1
-          fi
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+      - name: Build and verify XPI
+        uses: ./.github/actions/build-xpi
 
-      - name: Syntax check and run unit tests
-        run: |
-          node --check src/bootstrap.js
-          node --test test/bootstrap.test.mjs
-
-      - name: Build XPI package
-        run: node build.mjs
-
-      - name: Verify XPI archive and generate updates.json
+      - name: Generate updates.json
         env:
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.manifest.outputs.tag }}
-        run: |
-          python3 - <<'EOF'
-          import hashlib, json, os, zipfile
-
-          repo = os.environ["GH_REPO"]
-          tag = os.environ["TAG"]
-          xpi_path = "dist/zotero-reader-forward.xpi"
-
-          with open(xpi_path, "rb") as f:
-              sha256 = hashlib.sha256(f.read()).hexdigest()
-
-          with zipfile.ZipFile(xpi_path) as z:
-              assert z.testzip() is None, "Corrupt CRC in XPI"
-              assert set(z.namelist()) == {"manifest.json", "bootstrap.js", "icon.svg"}
-              manifest = json.loads(z.read("manifest.json"))
-
-          zotero = manifest["applications"]["zotero"]
-          updates = {
-              "addons": {
-                  zotero["id"]: {
-                      "updates": [
-                          {
-                              "version": manifest["version"],
-                              "update_link": f"https://github.com/{repo}/releases/download/{tag}/zotero-reader-forward.xpi",
-                              "update_hash": f"sha256:{sha256}",
-                              "applications": {
-                                  "zotero": {
-                                      "strict_min_version": zotero["strict_min_version"],
-                                      "strict_max_version": zotero["strict_max_version"],
-                                  }
-                              },
-                          }
-                      ]
-                  }
-              }
-          }
-
-          with open("dist/updates.json", "w", encoding="utf-8") as f:
-              json.dump(updates, f, indent=2)
-              f.write("\n")
-
-          print("Verified XPI and generated updates.json for", manifest["version"])
-          EOF
+          TAG: ${{ github.ref_name }}
+        run: node scripts/generate-updates.mjs
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.manifest.outputs.tag }}
+          TAG: ${{ github.ref_name }}
         run: |
           if STATUS=$(gh release view "$TAG" 2>&1); then
             echo "Release $TAG already exists; skipping release creation."
