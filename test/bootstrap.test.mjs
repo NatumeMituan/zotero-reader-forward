@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.join(__dirname, "..");
 const SRC_DIR = path.join(ROOT_DIR, "src");
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(SRC_DIR, "manifest.json"), "utf8"));
+const PLUGIN_ID = MANIFEST.applications.zotero.id;
+const PLUGIN_VERSION = MANIFEST.version;
 
 function createMockElement(tagName, ownerDocument, namespaceURI = null) {
   const attrs = new Map();
@@ -350,18 +353,18 @@ function loadBootstrapSandbox({ initialReaders = [], forwardLabel = "Forward" } 
     Zotero,
     listeners,
     loggedErrors,
+    startPlugin: () => sandbox.startup({ id: PLUGIN_ID, version: PLUGIN_VERSION }, 1),
     createMockZoteroWindow: () => createMockZoteroWindow(forwardLabel)
   };
 }
 
-test("manifest.json is valid v1.0.0 and targets Zotero 7 through 10.*", () => {
-  const manifest = JSON.parse(fs.readFileSync(path.join(SRC_DIR, "manifest.json"), "utf8"));
-  assert.equal(manifest.manifest_version, 2);
-  assert.equal(manifest.version, "1.0.0");
-  assert.equal(manifest.applications.zotero.id, "reader-forward-button@zotero.local");
-  assert.match(manifest.applications.zotero.update_url, /^https:\/\/.+/);
-  assert.equal(manifest.applications.zotero.strict_min_version, "7.0");
-  assert.equal(manifest.applications.zotero.strict_max_version, "10.*");
+test("manifest.json is valid and targets Zotero 7 through 10.*", () => {
+  assert.equal(MANIFEST.manifest_version, 2);
+  assert.match(MANIFEST.version, /^\d+\.\d+\.\d+$/);
+  assert.equal(MANIFEST.applications.zotero.id, "reader-forward-button@zotero.local");
+  assert.match(MANIFEST.applications.zotero.update_url, /^https:\/\/.+/);
+  assert.equal(MANIFEST.applications.zotero.strict_min_version, "7.0");
+  assert.equal(MANIFEST.applications.zotero.strict_max_version, "10.*");
 });
 
 test("startup attaches to already-open readers and injects button after #navigateBack", () => {
@@ -373,8 +376,8 @@ test("startup attaches to already-open readers and injects button after #navigat
     _window: createMockZoteroWindow("前进")
   };
 
-  const { sandbox, listeners } = loadBootstrapSandbox({ initialReaders: [existingReader] });
-  sandbox.startup({ id: "reader-forward-button@zotero.local", version: "1.0.0" }, 1);
+  const { sandbox, listeners, startPlugin } = loadBootstrapSandbox({ initialReaders: [existingReader] });
+  startPlugin();
 
   assert.equal(listeners.length, 1);
   assert.equal(listeners[0].type, "renderToolbar");
@@ -401,8 +404,8 @@ test("startup attaches to already-open readers and injects button after #navigat
 });
 
 test("internalReader._updateState is never monkey-patched and sidebar/selection state updates work normally", () => {
-  const { sandbox, Zotero } = loadBootstrapSandbox();
-  sandbox.startup({ id: "reader-forward-button@zotero.local", version: "1.0.0" }, 1);
+  const { sandbox, Zotero, startPlugin } = loadBootstrapSandbox();
+  startPlugin();
 
   const { doc, backBtn } = createMockDocument();
   const internalReader = new MockInternalReader(backBtn);
@@ -426,8 +429,8 @@ test("internalReader._updateState is never monkey-patched and sidebar/selection 
 });
 
 test("renderToolbar is idempotent and does not duplicate buttons or observers", () => {
-  const { sandbox, Zotero } = loadBootstrapSandbox();
-  sandbox.startup({ id: "reader-forward-button@zotero.local", version: "1.0.0" }, 1);
+  const { sandbox, Zotero, startPlugin } = loadBootstrapSandbox();
+  startPlugin();
 
   const { doc, start, backBtn } = createMockDocument();
   const internalReader = new MockInternalReader(backBtn);
@@ -448,8 +451,8 @@ test("renderToolbar is idempotent and does not duplicate buttons or observers", 
 });
 
 test("disabled state updates on Back navigation and Forward click invokes navigateForward()", async () => {
-  const { sandbox, Zotero } = loadBootstrapSandbox();
-  sandbox.startup({ id: "reader-forward-button@zotero.local", version: "1.0.0" }, 1);
+  const { sandbox, Zotero, startPlugin } = loadBootstrapSandbox();
+  startPlugin();
 
   const { doc, backBtn } = createMockDocument();
   const internalReader = new MockInternalReader(backBtn);
@@ -489,8 +492,8 @@ test("disabled state updates on Back navigation and Forward click invokes naviga
 });
 
 test("shutdown unregisters listener, removes button, disconnects observers, and leaves prototype intact", () => {
-  const { sandbox, Zotero, listeners } = loadBootstrapSandbox();
-  sandbox.startup({ id: "reader-forward-button@zotero.local", version: "1.0.0" }, 1);
+  const { sandbox, Zotero, listeners, startPlugin } = loadBootstrapSandbox();
+  startPlugin();
 
   const { doc, backBtn } = createMockDocument();
   const internalReader = new MockInternalReader(backBtn);
