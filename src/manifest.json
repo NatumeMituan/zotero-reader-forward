@@ -3,7 +3,8 @@
   "name": "Reader Forward Button",
   "version": "1.0.1",
   "description": "Adds a Forward navigation button next to the Back button in the Zotero reader toolbar.",
-  "author": "Custom",
+  "author": "NatumeMituan",
+  "homepage_url": "https://github.com/NatumeMituan/zotero-reader-forward",
   "icons": {
     "48": "icon.svg",
     "96": "icon.svg"
