@@ -11,7 +11,7 @@
   "applications": {
     "zotero": {
       "id": "reader-forward-button@zotero.local",
-      "update_url": "https://example.invalid/zotero-reader-forward/updates.json",
+      "update_url": "https://github.com/NatumeMituan/zotero-reader-forward/releases/latest/download/updates.json",
       "strict_min_version": "7.0",
       "strict_max_version": "10.*"
     }

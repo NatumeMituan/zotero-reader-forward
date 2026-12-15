@@ -90,6 +90,50 @@ jobs:
           name: zotero-reader-forward-xpi
           path: dist
 
+      - name: Generate updates.json
+        env:
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          python3 - <<'EOF'
+          import hashlib, json, os, zipfile
+
+          repo = os.environ["GH_REPO"]
+          tag = os.environ["TAG"]
+          xpi_path = "dist/zotero-reader-forward.xpi"
+
+          with open(xpi_path, "rb") as f:
+              sha256 = hashlib.sha256(f.read()).hexdigest()
+
+          with zipfile.ZipFile(xpi_path) as z:
+              manifest = json.loads(z.read("manifest.json"))
+
+          zotero = manifest["applications"]["zotero"]
+          updates = {
+              "addons": {
+                  zotero["id"]: {
+                      "updates": [
+                          {
+                              "version": manifest["version"],
+                              "update_link": f"https://github.com/{repo}/releases/download/{tag}/zotero-reader-forward.xpi",
+                              "update_hash": f"sha256:{sha256}",
+                              "applications": {
+                                  "zotero": {
+                                      "strict_min_version": zotero["strict_min_version"],
+                                      "strict_max_version": zotero["strict_max_version"],
+                                  }
+                              },
+                          }
+                      ]
+                  }
+              }
+          }
+
+          with open("dist/updates.json", "w", encoding="utf-8") as f:
+              json.dump(updates, f, indent=2)
+              f.write("\n")
+          EOF
+
       - name: Create GitHub Release if new version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -99,9 +143,14 @@ jobs:
           if STATUS=$(gh release view "$TAG" 2>&1); then
             echo "Release $TAG already exists; skipping release creation."
           elif [[ "$STATUS" == *"release not found"* ]]; then
-            gh release create "$TAG" dist/zotero-reader-forward.xpi \
+            PRERELEASE_FLAG=()
+            if [[ "$TAG" == *-* ]]; then
+              PRERELEASE_FLAG=(--prerelease)
+            fi
+            gh release create "$TAG" dist/zotero-reader-forward.xpi dist/updates.json \
               --target "$GITHUB_SHA" \
               --title "$TAG" \
+              "${PRERELEASE_FLAG[@]}" \
               --generate-notes
           else
             echo "::error::$STATUS"

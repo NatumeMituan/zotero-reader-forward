@@ -360,9 +360,12 @@ function loadBootstrapSandbox({ initialReaders = [], forwardLabel = "Forward" } 
 
 test("manifest.json is valid and targets Zotero 7 through 10.*", () => {
   assert.equal(MANIFEST.manifest_version, 2);
-  assert.match(MANIFEST.version, /^\d+\.\d+\.\d+$/);
+  assert.match(MANIFEST.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   assert.equal(MANIFEST.applications.zotero.id, "reader-forward-button@zotero.local");
-  assert.match(MANIFEST.applications.zotero.update_url, /^https:\/\/.+/);
+  assert.equal(
+    MANIFEST.applications.zotero.update_url,
+    "https://github.com/NatumeMituan/zotero-reader-forward/releases/latest/download/updates.json"
+  );
   assert.equal(MANIFEST.applications.zotero.strict_min_version, "7.0");
   assert.equal(MANIFEST.applications.zotero.strict_max_version, "10.*");
 });
