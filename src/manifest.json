@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Reader Forward Button",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Adds a Forward navigation button next to the Back button in the Zotero reader toolbar.",
   "author": "NatumeMituan",
   "homepage_url": "https://github.com/NatumeMituan/zotero-reader-forward",
@@ -14,7 +14,7 @@
       "id": "reader-forward-button@zotero.local",
       "update_url": "https://github.com/NatumeMituan/zotero-reader-forward/releases/latest/download/updates.json",
       "strict_min_version": "7.0",
-      "strict_max_version": "10.*"
+      "strict_max_version": "11.*"
     }
   }
 }

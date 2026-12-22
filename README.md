@@ -1,6 +1,6 @@
 # Reader Forward Button (Zotero Extension)
 
-Adds a **Forward** navigation button (`#navigateForward`) immediately next to the built-in **Back** button (`#navigateBack`) in the Zotero reader toolbar (Zotero 7–10).
+Adds a **Forward** navigation button (`#navigateForward`) immediately next to the built-in **Back** button (`#navigateBack`) in the Zotero reader toolbar (Zotero 7–11).
 
 ## Features
 

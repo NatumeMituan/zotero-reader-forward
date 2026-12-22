@@ -302,13 +302,24 @@ function createMockZoteroWindow(forwardLabel = "Forward") {
   };
 }
 
-function loadBootstrapSandbox({ initialReaders = [], forwardLabel = "Forward" } = {}) {
+function loadBootstrapSandbox({
+  initialReaders = [],
+  forwardLabel = "Forward",
+  mainWindows = [],
+  freezeBuiltins = false
+} = {}) {
   const listeners = [];
   const loggedErrors = [];
 
   const Zotero = {
     logError(err) {
       loggedErrors.push(err);
+    },
+    getMainWindow() {
+      return mainWindows[0] || null;
+    },
+    getMainWindows() {
+      return mainWindows;
     },
     Reader: {
       _readers: initialReaders,
@@ -337,13 +348,28 @@ function loadBootstrapSandbox({ initialReaders = [], forwardLabel = "Forward" } 
     setTimeout,
     clearTimeout,
     setInterval,
-    clearInterval,
-    Object,
-    Map,
-    Array,
-    Boolean
+    clearInterval
   };
   vm.createContext(sandbox);
+
+  if (freezeBuiltins) {
+    vm.runInContext(
+      `
+      Object.freeze(Object);
+      Object.freeze(Object.prototype);
+      Object.freeze(Array);
+      Object.freeze(Array.prototype);
+      Object.freeze(Map);
+      Object.freeze(Map.prototype);
+      Object.freeze(Set);
+      Object.freeze(Set.prototype);
+      Object.freeze(Promise);
+      Object.freeze(Promise.prototype);
+      Object.freeze(JSON);
+      `,
+      sandbox
+    );
+  }
 
   const code = fs.readFileSync(path.join(SRC_DIR, "bootstrap.js"), "utf8");
   vm.runInContext(code, sandbox, { filename: "bootstrap.js" });
@@ -358,7 +384,7 @@ function loadBootstrapSandbox({ initialReaders = [], forwardLabel = "Forward" } 
   };
 }
 
-test("manifest.json is valid and targets Zotero 7 through 10.*", () => {
+test("manifest.json is valid and targets Zotero 7 through 11.*", () => {
   assert.equal(MANIFEST.manifest_version, 2);
   assert.match(MANIFEST.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   assert.equal(MANIFEST.author, "NatumeMituan");
@@ -369,7 +395,7 @@ test("manifest.json is valid and targets Zotero 7 through 10.*", () => {
     "https://github.com/NatumeMituan/zotero-reader-forward/releases/latest/download/updates.json"
   );
   assert.equal(MANIFEST.applications.zotero.strict_min_version, "7.0");
-  assert.equal(MANIFEST.applications.zotero.strict_max_version, "10.*");
+  assert.equal(MANIFEST.applications.zotero.strict_max_version, "11.*");
 });
 
 test("startup attaches to already-open readers and injects button after #navigateBack", () => {
@@ -519,4 +545,83 @@ test("shutdown unregisters listener, removes button, disconnects observers, and 
   assert.equal(backBtn._observers.length, 0);
   assert.equal(Object.prototype.hasOwnProperty.call(internalReader, "_updateState"), false);
   assert.equal(internalReader._updateState, MockInternalReader.prototype._updateState);
+});
+
+test("supports multiple main windows, falls back to Zotero.getMainWindows() for label, and cleans up closed windows", async () => {
+  const mainWin1 = createMockZoteroWindow("Forward");
+  const mainWin2 = createMockZoteroWindow("Avancer");
+  const { sandbox, Zotero, startPlugin } = loadBootstrapSandbox({
+    mainWindows: [mainWin1, mainWin2]
+  });
+  startPlugin();
+
+  const view1 = createMockDocument();
+  const internal1 = new MockInternalReader(view1.backBtn);
+  const reader1 = {
+    _iframeWindow: { document: view1.doc },
+    _internalReader: internal1,
+    _window: mainWin2
+  };
+
+  // Second reader has no _window reference (e.g., during tab reparenting) and falls back to main windows
+  const view2 = createMockDocument();
+  const internal2 = new MockInternalReader(view2.backBtn);
+  const reader2 = {
+    _iframeWindow: { document: view2.doc },
+    _internalReader: internal2,
+    _window: null
+  };
+
+  Zotero.Reader.dispatchRenderToolbar(reader1, view1.doc);
+  Zotero.Reader.dispatchRenderToolbar(reader2, view2.doc);
+
+  const btn1 = view1.doc.getElementById("navigateForward");
+  const btn2 = view2.doc.getElementById("navigateForward");
+  assert.equal(btn1.title, "Avancer");
+  assert.equal(btn2.title, "Forward");
+
+  // Independent navigation states across windows
+  internal1.jumpTo({ page: 5 });
+  internal1.navigateBack();
+  assert.equal(btn1.disabled, false);
+  assert.equal(btn2.disabled, true);
+
+  // Closing window 1 without pagehide/unload still cleans up on next poll tick
+  view1.doc.defaultView.closed = true;
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(view1.backBtn._observers.length, 0);
+  assert.equal(view1.doc.getElementById("navigateForward"), null);
+  assert.ok(view2.doc.getElementById("navigateForward"));
+
+  sandbox.shutdown({}, 2);
+});
+
+test("runs cleanly in a Firefox 153 / Zotero 11 sandbox with frozen built-ins", () => {
+  const { sandbox, Zotero, loggedErrors, startPlugin } = loadBootstrapSandbox({
+    freezeBuiltins: true
+  });
+  startPlugin();
+
+  const { doc, backBtn } = createMockDocument();
+  const internalReader = new MockInternalReader(backBtn);
+  const reader = {
+    _iframeWindow: { document: doc },
+    _internalReader: internalReader,
+    _window: createMockZoteroWindow("Forward")
+  };
+
+  Zotero.Reader.dispatchRenderToolbar(reader, doc);
+  const forwardBtn = doc.getElementById("navigateForward");
+  assert.ok(forwardBtn);
+
+  internalReader.jumpTo({ page: 4 });
+  internalReader.navigateBack();
+  assert.equal(forwardBtn.disabled, false);
+
+  forwardBtn.click();
+  assert.deepEqual(internalReader._currentLocation, { page: 4 });
+  assert.equal(forwardBtn.disabled, true);
+
+  sandbox.shutdown({}, 2);
+  assert.equal(loggedErrors.length, 0);
 });
